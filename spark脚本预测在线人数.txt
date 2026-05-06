@@ -1,0 +1,83 @@
+import org.apache.spark.sql.SparkSession
+import java.util.Properties
+import org.apache.spark.ml.regression.LinearRegression
+import org.apache.spark.ml.feature.VectorAssembler
+import org.apache.spark.ml.linalg.Vectors
+import org.apache.spark.sql.functions._
+
+// 初始化 SparkSession
+val spark = SparkSession.builder().appName("Steam Online Prediction").master("local[*]").getOrCreate()
+
+    // MySQL配置
+    val jdbcUrl = "jdbc:mysql://localhost:3306/steam"
+    val jdbcProps = new java.util.Properties()
+    jdbcProps.setProperty("user", "spark")
+    jdbcProps.setProperty("password", "Spark123")
+
+// 第一步：获取目标游戏名
+val query = "(SELECT * FROM online WHERE crawl_time = '2024-12-07 22:39:04' LIMIT 20) as selected_games"
+val selectedGamesDF = spark.read.jdbc(jdbcUrl, query, jdbcProps)
+
+// 打印获取到的数据
+selectedGamesDF.show()
+
+// 提取游戏名列表
+val gameNames = selectedGamesDF.select("name").as[String].collect()
+println("Game Names: " + gameNames.mkString(", "))
+
+
+import org.apache.spark.ml.regression.GBTRegressor
+import org.apache.spark.ml.feature.VectorAssembler
+import org.apache.spark.ml.linalg.Vectors
+import org.apache.spark.sql.functions._
+import spark.implicits._ // 用于隐式转换，例如 .toDF()
+
+gameNames.foreach { gameName =>
+  println(s"Processing game: $gameName")
+
+  // 使用双引号包裹游戏名
+  val gameQuery = s"""(SELECT * FROM online WHERE name = "$gameName") as game_data"""
+  val gameDF = spark.read.jdbc(jdbcUrl, gameQuery, jdbcProps)
+
+  // 检查是否有数据
+  if (gameDF.isEmpty) {
+    println(s"No data found for game: $gameName")
+  } else {
+    // 打印游戏数据，检查是否正确读取
+    gameDF.show()
+
+    // 特征工程：提取时间特征并将玩家人数转换为数值
+    val featureDF = gameDF
+      .withColumn("hour_of_day", hour(col("crawl_time")))
+      .withColumn("now_players_numeric", regexp_replace(col("now_players"), ",", "").cast("double"))
+      .select(col("hour_of_day"), col("now_players_numeric").alias("label"))
+
+    // 特征向量化
+    val assembler = new VectorAssembler()
+      .setInputCols(Array("hour_of_day"))
+      .setOutputCol("features")
+
+    val featureVectorDF = assembler.transform(featureDF)
+
+    // 数据拆分为训练集和测试集
+    val Array(trainingData, testData) = featureVectorDF.randomSplit(Array(0.8, 0.2))
+
+    // 使用 GBTRegressor 替代 LinearRegression
+    val gbt = new GBTRegressor()
+      .setLabelCol("label")
+      .setFeaturesCol("features")
+      .setMaxIter(50) // 迭代次数
+    val gbtModel = gbt.fit(trainingData)
+
+    // 输出预测结果（12点到24点每半小时）
+    val predictionHours = (24 to 48 by 1).map(_ / 2.0) // 半小时间隔
+    val predictionData = predictionHours.map(hour => Tuple1(Vectors.dense(hour))).toSeq.toDF("features")
+
+    // 执行预测
+    val forecast = gbtModel.transform(predictionData)
+
+    // 打印预测结果
+    println(s"Predictions for game: $gameName")
+    forecast.select("features", "prediction").show(50)
+  }
+}

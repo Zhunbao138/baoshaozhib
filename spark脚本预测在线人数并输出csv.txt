@@ -1,0 +1,124 @@
+//1.读取mysql表的数据，并且提取最近时间在线人数前20的游戏名
+
+import org.apache.spark.sql.SparkSession
+import java.util.Properties
+import org.apache.spark.ml.regression.LinearRegression
+import org.apache.spark.ml.feature.VectorAssembler
+import org.apache.spark.ml.linalg.Vectors
+import org.apache.spark.sql.functions._
+
+// 初始化 SparkSession
+val spark = SparkSession.builder().appName("Steam Online Prediction").master("local[*]").getOrCreate()
+
+    // MySQL配置
+    val jdbcUrl = "jdbc:mysql://localhost:3306/steam"
+    val jdbcProps = new java.util.Properties()
+    jdbcProps.setProperty("user", "spark")
+    jdbcProps.setProperty("password", "Spark123")
+
+// 第一步：获取目标游戏名
+val query = "(SELECT * FROM online WHERE crawl_time = '2024-12-07 22:39:04' LIMIT 20) as selected_games"
+val selectedGamesDF = spark.read.jdbc(jdbcUrl, query, jdbcProps)
+
+// 打印获取到的数据
+selectedGamesDF.show()
+
+// 提取最近时间在线人数前20的游戏名列表
+val gameNames = selectedGamesDF.select("name").as[String].collect()
+println("Game Names: " + gameNames.mkString(", "))
+
+
+
+//2.在线人数前20的游戏进行在线人数预测
+
+import org.apache.spark.ml.regression.GBTRegressor
+import org.apache.spark.ml.feature.VectorAssembler
+import org.apache.spark.ml.linalg.Vectors
+import org.apache.spark.sql.functions._
+import spark.implicits._ // 用于隐式转换，例如 .toDF()
+
+// 定义结果存储变量
+val results = collection.mutable.ArrayBuffer[(String, Array[Double])]()
+
+// 处理每个游戏
+gameNames.foreach { gameName =>
+  println(s"Processing game: $gameName")
+
+  // 查询游戏数据
+  val gameQuery = s"""(SELECT * FROM online WHERE name = "$gameName") as game_data"""
+  val gameDF = spark.read.jdbc(jdbcUrl, gameQuery, jdbcProps)
+
+  if (gameDF.isEmpty) {
+    println(s"No data found for game: $gameName")
+  } else {
+    // 特征工程：提取时间特征并将玩家人数转换为数值
+    val featureDF = gameDF
+      .withColumn("hour_of_day", hour(col("crawl_time")))
+      .withColumn("now_players_numeric", regexp_replace(col("now_players"), ",", "").cast("double"))
+      .select(col("hour_of_day"), col("now_players_numeric").alias("label"))
+
+    // 特征向量化
+    val assembler = new VectorAssembler()
+      .setInputCols(Array("hour_of_day"))
+      .setOutputCol("features")
+
+    val featureVectorDF = assembler.transform(featureDF)
+
+    // 数据拆分为训练集和测试集
+    val Array(trainingData, _) = featureVectorDF.randomSplit(Array(0.8, 0.2))
+
+    // 使用 GBTRegressor 替代 LinearRegression
+    val gbt = new GBTRegressor()
+      .setLabelCol("label")
+      .setFeaturesCol("features")
+      .setMaxIter(50)
+    val gbtModel = gbt.fit(trainingData)
+
+    // 生成预测数据（12点到24点每半小时）
+    val predictionHours = (24 to 48 by 1).map(_ / 2.0) // 半小时间隔
+    val predictionData = predictionHours.map(hour => Tuple1(Vectors.dense(hour))).toSeq.toDF("features")
+
+    // 执行预测
+    val forecast = gbtModel.transform(predictionData)
+
+    // 提取预测值
+    val predictions = forecast.select("prediction").as[Double].collect()
+    results += ((gameName, predictions))
+  }
+}
+
+
+//3.保存到HDFS文件系统或本地文件系统
+
+import org.apache.spark.sql.{Row, SparkSession}
+import org.apache.spark.sql.types._
+
+// 创建 SparkSession
+val spark = SparkSession.builder().appName("Game Player Prediction").getOrCreate()
+
+// 手动生成时间列（时间从12:00到24:00，步长为0.5小时）
+val timeColumns = Iterator.iterate(12.0)(_ + 0.5).takeWhile(_ <= 24.0).map(i => f"time_${i}%.1f").toList
+
+// 定义 schema
+val schema = StructType(
+  StructField("game", StringType, nullable = false) +: // game 列
+  timeColumns.map(col => StructField(col, DoubleType, nullable = true)) // 时间列
+)
+
+// 创建 Row 数据
+val rows = results.map { case (game, preds) =>
+  val values = preds.toSeq // 将预测值转换为序列
+  Row(game +: values: _*) // 合并 game 和 values 到一个新的 Seq
+}
+
+// 将 rows 转换为 Seq 类型
+val rowsSeq = rows.toSeq
+
+// 创建 DataFrame
+val resultDF = spark.createDataFrame(spark.sparkContext.parallelize(rowsSeq), schema)
+
+// 查看前几行数据
+resultDF.show(5)
+
+resultDF.coalesce(1).write.option("header", "true").mode("overwrite").csv("E:/学习/大数据工程实践/out")
+//resultDF.coalesce(1).write.option("header", "true").mode("overwrite").csv("hdfs://localhost:9000/bsz/output/steam")
