@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<web-app version="3.0"
+         xmlns="http://java.sun.com/xml/ns/javaee"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://java.sun.com/xml/ns/javaee
+    http://java.sun.com/xml/ns/javaee/web-app_3_0.xsd"
+         metadata-complete="true">
+
+  <display-name/>
+  <servlet>
+    <servlet-name>BillUploadServlet</servlet-name>
+    <servlet-class>cn.smbms.servlet.bill.BillUploadServlet</servlet-class>
+    <multipart-config>
+      <location>C:\Users\Jiawei\Desktop\web\tmp</location> <!-- 文件上传的临时目录 -->
+      <max-file-size>10485760</max-file-size> <!-- 单个文件最大限制，10MB -->
+      <max-request-size>20971520</max-request-size> <!-- 最大请求大小，20MB -->
+      <file-size-threshold>5242880</file-size-threshold> <!-- 在内存中保存的最大文件大小，5MB -->
+    </multipart-config>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>BillUploadServlet</servlet-name>
+    <url-pattern>/jsp/billupload.do</url-pattern>
+  </servlet-mapping>
+
+
+  <!-- 注册CodeAction Servlet -->
+  <servlet>
+    <description>用于生成随机验证码图片</description>
+    <display-name>CodeAction</display-name>
+    <servlet-name>CodeAction</servlet-name>
+    <servlet-class>cn.smbms.servlet.user.CodeAction</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>CodeAction</servlet-name>
+    <url-pattern>/codeAction.do</url-pattern>
+  </servlet-mapping>
+
+  <!-- 注册VerifyCaptchaServlet Servlet -->
+  <servlet>
+    <description>用于验证用户输入的验证码是否正确</description>
+    <display-name>VerifyCaptchaServlet</display-name>
+    <servlet-name>VerifyCaptchaServlet</servlet-name>
+    <servlet-class>cn.smbms.servlet.user.VerifyCaptchaServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>VerifyCaptchaServlet</servlet-name>
+    <url-pattern>/verifyCaptcha.do</url-pattern>
+  </servlet-mapping>
+
+  <!-- 注册LoginServlet Servlet -->
+  <servlet>
+    <description>This is the description of my J2EE component</description>
+    <display-name>This is the display name of my J2EE component</display-name>
+    <servlet-name>LoginServlet</servlet-name>
+    <servlet-class>cn.smbms.servlet.user.LoginServlet</servlet-class>
+  </servlet>
+
+  <!-- 注册LogoutServlet Servlet -->
+  <servlet>
+    <description>This is the description of my J2EE component</description>
+    <display-name>This is the display name of my J2EE component</display-name>
+    <servlet-name>LogoutServlet</servlet-name>
+    <servlet-class>cn.smbms.servlet.user.LogoutServlet</servlet-class>
+  </servlet>
+
+  <!-- 注册UserServlet Servlet -->
+  <servlet>
+    <description>This is the description of my J2EE component</description>
+    <display-name>This is the display name of my J2EE component</display-name>
+    <servlet-name>UserServlet</servlet-name>
+    <servlet-class>cn.smbms.servlet.user.UserServlet</servlet-class>
+  </servlet>
+
+  <!-- 注册ProviderServlet Servlet -->
+  <servlet>
+    <description>This is the description of my J2EE component</description>
+    <display-name>This is the display name of my J2EE component</display-name>
+    <servlet-name>ProviderServlet</servlet-name>
+    <servlet-class>cn.smbms.servlet.provider.ProviderServlet</servlet-class>
+  </servlet>
+
+  <!-- 注册BillServlet Servlet -->
+  <servlet>
+    <description>This is the description of my J2EE component</description>
+    <display-name>This is the display name of my J2EE component</display-name>
+    <servlet-name>BillServlet</servlet-name>
+    <servlet-class>cn.smbms.servlet.bill.BillServlet</servlet-class>
+  </servlet>
+
+  <!-- 注册StorageServlet Servlet -->
+  <servlet>
+    <servlet-name>StorageServlet</servlet-name>
+    <servlet-class>cn.smbms.servlet.storage.StorageServlet</servlet-class>
+  </servlet>
+
+  <!-- 注册VipServlet Servlet -->
+  <servlet>
+    <description>用于处理会员信息管理</description>
+    <display-name>VipServlet</display-name>
+    <servlet-name>VipServlet</servlet-name>
+    <servlet-class>cn.smbms.servlet.vip.VipServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>VipServlet</servlet-name>
+    <url-pattern>/jsp/vip.do</url-pattern>
+  </servlet-mapping>
+
+  <!-- Servlet-mapping 配置 -->
+  <servlet-mapping>
+    <servlet-name>LoginServlet</servlet-name>
+    <url-pattern>/login.do</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>LogoutServlet</servlet-name>
+    <url-pattern>/jsp/logout.do</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>UserServlet</servlet-name>
+    <url-pattern>/jsp/user.do</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>ProviderServlet</servlet-name>
+    <url-pattern>/jsp/provider.do</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>BillServlet</servlet-name>
+    <url-pattern>/jsp/bill.do</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>StorageServlet</servlet-name>
+    <url-pattern>/jsp/storage.do</url-pattern>
+  </servlet-mapping>
+
+  <!-- 欢迎文件 -->
+  <welcome-file-list>
+    <welcome-file>login.jsp</welcome-file>
+  </welcome-file-list>
+
+  <!--用户登录过滤器-->
+  <filter>
+    <filter-name>SysFilter</filter-name>
+    <filter-class>cn.smbms.filter.SysFilter</filter-class>
+  </filter>
+  <filter-mapping>
+    <filter-name>SysFilter</filter-name>
+    <url-pattern>/jsp/*</url-pattern>
+  </filter-mapping>
+
+  <!--字符编码过滤器-->
+  <filter>
+    <filter-name>CharacterEncodingFilter</filter-name>
+    <filter-class>cn.smbms.filter.CharacterEncodingFilter</filter-class>
+  </filter>
+  <filter-mapping>
+    <filter-name>CharacterEncodingFilter</filter-name>
+    <url-pattern>/*</url-pattern>
+  </filter-mapping>
+
+
+</web-app>
